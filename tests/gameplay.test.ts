@@ -13,6 +13,7 @@ describe('exact NINES amounts', () => {
     assert.equal(parseNinesToMinor('0.000001'), '1')
     assert.equal(parseNinesToMinor('123456789012.345678'), '123456789012345678')
     assert.equal(formatNinesMinor('123456789012345678'), '123456789012.345678')
+    assert.equal(formatNinesMinor('100000000'), '100.000000')
   })
 
   it('rejects malformed, non-positive, and over-precision amounts', () => {

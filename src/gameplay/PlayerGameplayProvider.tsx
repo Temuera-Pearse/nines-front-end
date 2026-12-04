@@ -5,12 +5,16 @@ import { createRequestId } from '../api/requestCorrelation'
 import { useAppAuth } from '../auth/AppAuthProvider'
 import { AUTH0_CONFIG } from '../auth/config'
 import { PUBLIC_VIEWER_MODE } from '../config/features'
+import { useCurrentPlayer } from '../player/hooks/useCurrentPlayer'
 import { RaceStatus, useRaceStore } from '../state/raceStore'
 import { getGameplayState, submitWager } from './api'
+import {
+  GameplayStateLoader,
+  type GameplayLoadStatus,
+  type GameplayResourceSnapshot,
+} from './GameplayStateLoader'
 import { parseNinesToMinor } from './money'
 import type { GameplayState, WagerResult } from './types'
-
-type GameplayLoadStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 interface PlayerGameplayContextValue {
   state: GameplayState | null
@@ -30,46 +34,48 @@ function errorMessage(error: unknown): string {
 }
 
 export const PlayerGameplayProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
-  const { auth0SessionIsAuthenticated, getAccessToken, isLoading } = useAppAuth()
+  const { auth0SessionIsAuthenticated, getAccessToken, isLoading,
+    sessionIdentityKey } = useAppAuth()
+  const player = useCurrentPlayer()
   const raceRef = useRaceStore((value) => value.raceRef)
   const raceStatus = useRaceStore((value) => value.status)
   const closesAt = useRaceStore((value) => value.betsCloseAtUtc)
   const client = useMemo(() => createNinesApiClient({ baseUrl: AUTH0_CONFIG.ninesApiUrl,
     getAccessToken }), [getAccessToken])
-  const [state, setState] = useState<GameplayState | null>(null)
-  const [status, setStatus] = useState<GameplayLoadStatus>('idle')
-  const [error, setError] = useState<string | null>(null)
+  const [resource, setResource] = useState<GameplayResourceSnapshot>({
+    state: null, status: 'idle', error: null,
+  })
   const [submitting, setSubmitting] = useState(false)
   const [lastSubmission, setLastSubmission] = useState<WagerResult | null>(null)
-  const refreshSequence = useRef(0)
-  const inFlight = useRef<{ raceRef: string | null; request: Promise<void> } | null>(null)
   const submissionInFlight = useRef(false)
   const retryKeys = useRef(new Map<string, string>())
 
-  const enabled = !PUBLIC_VIEWER_MODE && !isLoading && auth0SessionIsAuthenticated
+  const playerId = player.status === 'success' ? player.data?.playerId ?? null : null
+  const identityKey = sessionIdentityKey && playerId
+    ? `${sessionIdentityKey}:${playerId}` : null
+  const enabled = !PUBLIC_VIEWER_MODE && !isLoading && auth0SessionIsAuthenticated &&
+    identityKey !== null
+
+  const loader = useMemo(() => new GameplayStateLoader(
+    (expectedPlayerId, requestedRaceRef, signal) =>
+      getGameplayState(client, requestedRaceRef, expectedPlayerId, signal),
+    errorMessage,
+  ), [client])
+
+  useEffect(() => loader.subscribe(setResource), [loader])
+
+  useEffect(() => {
+    void loader.setContext(enabled && identityKey && playerId
+      ? { identityKey, playerId, raceRef } : null)
+    setLastSubmission(null)
+    retryKeys.current.clear()
+  }, [enabled, identityKey, loader, playerId, raceRef])
+
+  useEffect(() => () => loader.dispose(), [loader])
 
   const refresh = useCallback(async () => {
-    if (!enabled) return
-    if (inFlight.current?.raceRef === raceRef) return inFlight.current.request
-    const sequence = ++refreshSequence.current
-    setStatus((current) => current === 'idle' ? 'loading' : current)
-    const request = getGameplayState(client, raceRef)
-      .then((next) => {
-        if (sequence !== refreshSequence.current) return
-        setState(next)
-        setStatus('ready')
-        setError(null)
-      })
-      .catch((cause: unknown) => {
-        if (sequence !== refreshSequence.current) return
-        setStatus('error')
-        setError(errorMessage(cause))
-      })
-    inFlight.current = { raceRef, request }
-    try { await request } finally {
-      if (inFlight.current?.request === request) inFlight.current = null
-    }
-  }, [client, enabled, raceRef])
+    if (enabled) await loader.refresh(true)
+  }, [enabled, loader])
 
   const placeWager = useCallback(async (selectionId: string, amount: string) => {
     if (!enabled) throw new Error('Sign in is required to place a wager')
@@ -81,7 +87,10 @@ export const PlayerGameplayProvider: React.FC<React.PropsWithChildren> = ({ chil
       throw new Error('Betting has closed for this race')
     }
     const stakeMinor = parseNinesToMinor(amount)
-    if (state && BigInt(stakeMinor) > BigInt(state.balance.availableMinor)) {
+    if (!resource.state || resource.status !== 'ready') {
+      throw new Error('Your ledger balance is unavailable')
+    }
+    if (BigInt(stakeMinor) > BigInt(resource.state.balance.availableMinor)) {
       throw new Error('Stake exceeds your available NINES balance')
     }
     const fingerprint = `${raceRef}:${selectionId}:${stakeMinor}`
@@ -89,12 +98,11 @@ export const PlayerGameplayProvider: React.FC<React.PropsWithChildren> = ({ chil
     retryKeys.current.set(fingerprint, idempotencyKey)
     submissionInFlight.current = true
     setSubmitting(true)
-    setError(null)
     try {
       const result = await submitWager(client, { raceRef, selectionId, stakeMinor, idempotencyKey })
       setLastSubmission(result)
       retryKeys.current.delete(fingerprint)
-      await refresh()
+      await loader.refresh(true)
       if (result.result === 'rejected') {
         if (result.rejectionCode?.toLowerCase().includes('close') ||
             result.rejectionCode?.toLowerCase().includes('window')) {
@@ -104,37 +112,36 @@ export const PlayerGameplayProvider: React.FC<React.PropsWithChildren> = ({ chil
       }
       return result
     } catch (cause) {
-      setError(errorMessage(cause))
       throw cause
     } finally {
       submissionInFlight.current = false
       setSubmitting(false)
     }
-  }, [client, closesAt, enabled, raceRef, raceStatus, refresh, state])
-
-  useEffect(() => {
-    if (!enabled) { setState(null); setStatus('idle'); return }
-    setLastSubmission(null)
-    void refresh()
-  }, [enabled, raceRef, refresh])
+  }, [client, closesAt, enabled, loader, raceRef, raceStatus, refresh,
+    resource.state, resource.status])
 
   useEffect(() => {
     if (!enabled) return
-    const reconcile = () => { void refresh() }
+    const reconcile = () => { void loader.refresh(true) }
+    const disconnect = () => loader.markUnavailable('Ledger balance unavailable while offline')
     window.addEventListener('focus', reconcile)
     window.addEventListener('online', reconcile)
-    return () => { window.removeEventListener('focus', reconcile); window.removeEventListener('online', reconcile) }
-  }, [enabled, refresh])
+    window.addEventListener('offline', disconnect)
+    return () => { window.removeEventListener('focus', reconcile)
+      window.removeEventListener('online', reconcile)
+      window.removeEventListener('offline', disconnect) }
+  }, [enabled, loader])
 
   useEffect(() => {
     if (!enabled || (raceStatus !== RaceStatus.FINISHED && raceStatus !== RaceStatus.RESULTS)) return
-    void refresh()
-    const timer = window.setInterval(() => { void refresh() }, 1_500)
+    void loader.refresh(true)
+    const timer = window.setInterval(() => { void loader.refresh() }, 1_500)
     return () => window.clearInterval(timer)
-  }, [enabled, raceStatus, refresh])
+  }, [enabled, loader, raceStatus])
 
-  const value = useMemo(() => ({ state, status, error, submitting, lastSubmission,
-    refresh, placeWager }), [state, status, error, submitting, lastSubmission, refresh, placeWager])
+  const value = useMemo(() => ({ state: resource.state, status: resource.status,
+    error: resource.error, submitting, lastSubmission, refresh, placeWager }),
+  [resource, submitting, lastSubmission, refresh, placeWager])
   return <PlayerGameplayContext.Provider value={value}>{children}</PlayerGameplayContext.Provider>
 }
 

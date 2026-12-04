@@ -6,6 +6,7 @@ import { usePlayerGameplay } from '../../gameplay/PlayerGameplayProvider'
 import { RaceStatus, useRaceStore } from '../../state/raceStore'
 import { getHorseIdentity } from '../../utils/raceHelpers'
 import { useCurrentPlayer } from '../../player/hooks/useCurrentPlayer'
+import { PlayerBalanceSummary } from './PlayerBalanceSummary'
 import './PlayerGameplayPanel.css'
 
 function statusLabel(status: RaceStatus): string {
@@ -26,7 +27,7 @@ function formatCountdown(closesAt: string, now: number): string {
 
 export const PlayerGameplayPanel: React.FC = React.memo(function PlayerGameplayPanel() {
   const { hasConfirmedPlayer, login } = useAppAuth()
-  const { state, status, error, submitting, lastSubmission, placeWager } = usePlayerGameplay()
+  const { state, status, error, submitting, lastSubmission, placeWager, refresh } = usePlayerGameplay()
   const player = useCurrentPlayer()
   const raceRef = useRaceStore((value) => value.raceRef)
   const raceStatus = useRaceStore((value) => value.status)
@@ -60,7 +61,8 @@ export const PlayerGameplayPanel: React.FC = React.memo(function PlayerGameplayP
   const positionStakeMinor = currentWager?.stakeMinor ?? acceptedSubmission?.stake.minorUnits ?? null
   const hasPosition = positionSelectionId !== null && positionStakeMinor !== null
   const permitted = player.data?.permissions.placeWager === true
-  const bettingOpen = permitted && isBettingOpen(raceStatus, closesAt, now)
+  const bettingOpen = permitted && status === 'ready' && state !== null &&
+    isBettingOpen(raceStatus, closesAt, now)
   const outcome = currentWager ? wagerOutcome(currentWager, winner) : null
   const won = outcome === 'won'
   const lost = outcome === 'lost'
@@ -96,13 +98,12 @@ export const PlayerGameplayPanel: React.FC = React.memo(function PlayerGameplayP
         </span>
       </header>
 
-      <div className="player-gameplay-card__balances">
-        <div><span>Available</span><strong>{state ? formatNinesMinor(state.balance.availableMinor) : '—'} NINES</strong></div>
-        <div><span>Locked</span><strong>{state ? formatNinesMinor(state.balance.lockedMinor) : '—'} NINES</strong></div>
-      </div>
+      <PlayerBalanceSummary balance={state?.balance ?? null} status={status}
+        error={error} onRetry={() => void refresh()} />
 
       <div className="player-gameplay-card__cutoff">
-        {!permitted && player.status === 'success' ? 'Wagering is not available for this account' :
+        {status === 'error' ? 'Wagering is paused until the ledger balance is available' :
+          !permitted && player.status === 'success' ? 'Wagering is not available for this account' :
           bettingOpen ? `Closes in ${formatCountdown(closesAt, now)}` : `Betting ${statusLabel(raceStatus).toLowerCase()}`}
       </div>
 
@@ -123,7 +124,7 @@ export const PlayerGameplayPanel: React.FC = React.memo(function PlayerGameplayP
             onChange={(event) => setAmount(event.target.value)} placeholder="0.000000"
             disabled={!bettingOpen || submitting} />
           <button type="button" className="player-gameplay-card__bet"
-            disabled={!bettingOpen || !selected || !amount || submitting || status === 'loading'}
+            disabled={!bettingOpen || !selected || !amount || submitting || status !== 'ready'}
             onClick={() => void submit()}>{submitting ? 'Submitting…' : 'BET'}</button>
         </div>
       ) : (

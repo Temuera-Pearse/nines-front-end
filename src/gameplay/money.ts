@@ -17,6 +17,5 @@ export function formatNinesMinor(value: string): string {
   const minor = BigInt(value)
   const whole = minor / MINOR_FACTOR
   const fraction = (minor % MINOR_FACTOR).toString().padStart(NINES_SCALE, '0')
-    .replace(/0+$/, '')
-  return fraction ? `${whole}.${fraction}` : whole.toString()
+  return `${whole}.${fraction}`
 }

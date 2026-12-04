@@ -3,6 +3,8 @@ export interface PlayerIntegrationRuntimeConfig {
   isDevelopment: boolean
   publicViewerMode: boolean
   authEnabled: boolean
+  localAuthEnabled: boolean
+  localAuthSessionUrl: string
   kycUiEnabled: boolean
   auth0Domain: string
   auth0ClientId: string
@@ -37,6 +39,10 @@ const kycUiEnabledFlag = readBooleanEnv(
   'VITE_KYC_UI_ENABLED',
   viteEnv.VITE_KYC_UI_ENABLED,
 )
+const localAuthEnabledFlag = readBooleanEnv(
+  'VITE_LOCAL_AUTH_ENABLED',
+  viteEnv.VITE_LOCAL_AUTH_ENABLED,
+)
 const publicViewerMode =
   typeof __NINES_PUBLIC_VIEWER_MODE__ === 'boolean'
     ? __NINES_PUBLIC_VIEWER_MODE__
@@ -45,6 +51,14 @@ const authEnabled =
   typeof __NINES_AUTH_ENABLED__ === 'boolean'
     ? __NINES_AUTH_ENABLED__
     : !publicViewerMode && (authEnabledFlag ?? !isProduction)
+const localAuthEnabled = localAuthEnabledFlag ?? false
+
+if (isProduction && localAuthEnabled) {
+  throw new Error('VITE_LOCAL_AUTH_ENABLED cannot be enabled in production')
+}
+if (localAuthEnabled && publicViewerMode) {
+  throw new Error('Local authentication requires public viewer mode to be disabled')
+}
 
 if (publicViewerMode && authEnabledFlag === true) {
   throw new Error(
@@ -57,6 +71,8 @@ export const PLAYER_INTEGRATION_CONFIG: PlayerIntegrationRuntimeConfig = {
   isDevelopment,
   publicViewerMode,
   authEnabled,
+  localAuthEnabled,
+  localAuthSessionUrl: readStringEnv(viteEnv.VITE_LOCAL_AUTH_SESSION_URL),
   kycUiEnabled: authEnabled && (kycUiEnabledFlag ?? !isProduction),
   auth0Domain: readStringEnv(viteEnv.VITE_AUTH0_DOMAIN),
   auth0ClientId: readStringEnv(viteEnv.VITE_AUTH0_CLIENT_ID),
@@ -70,10 +86,12 @@ export function assertPlayerIntegrationConfiguration(
   if (!config.authEnabled) return
 
   const missing = [
-    !config.auth0Domain && 'VITE_AUTH0_DOMAIN',
-    !config.auth0ClientId && 'VITE_AUTH0_CLIENT_ID',
+    !config.localAuthEnabled && !config.auth0Domain && 'VITE_AUTH0_DOMAIN',
+    !config.localAuthEnabled && !config.auth0ClientId && 'VITE_AUTH0_CLIENT_ID',
     !config.auth0Audience && 'VITE_AUTH0_AUDIENCE',
     !config.ninesApiUrl && 'VITE_NINES_API_URL',
+    config.localAuthEnabled && !config.localAuthSessionUrl &&
+      'VITE_LOCAL_AUTH_SESSION_URL',
   ].filter((name): name is string => Boolean(name))
 
   if (missing.length > 0) {

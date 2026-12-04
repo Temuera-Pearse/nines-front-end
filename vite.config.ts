@@ -71,6 +71,11 @@ function assertProductionBuildConfig(env: Record<string, string>) {
     readBooleanEnv(env.VITE_PUBLIC_VIEWER_MODE) ?? true
   const authEnabled = readBooleanEnv(env.VITE_AUTH_ENABLED) ?? false
   const offlineMode = readBooleanEnv(env.VITE_OFFLINE) ?? false
+  const localAuthEnabled = readBooleanEnv(env.VITE_LOCAL_AUTH_ENABLED) ?? false
+
+  if (localAuthEnabled) {
+    throw new Error('VITE_LOCAL_AUTH_ENABLED cannot be enabled in production builds')
+  }
 
   if (publicViewerMode && authEnabled) {
     throw new Error(
@@ -128,6 +133,7 @@ export default defineConfig(({ command, mode }) => {
     env.VITE_NINES_BACKEND_URL ||
     'https://king-prawn-app-a39mi.ondigitalocean.app'
   const ninesApiProxyTarget = env.NINES_API_PROXY_TARGET || proxyTarget
+  const localAuthProxyTarget = env.NINES_LOCAL_AUTH_PROXY_TARGET
   const wsTarget = proxyTarget.replace(/^http/i, 'ws')
 
   return {
@@ -142,7 +148,9 @@ export default defineConfig(({ command, mode }) => {
     server: {
       port: 5173,
       open: true,
-      https: command === 'serve' ? readLocalHttpsConfig() : undefined,
+      https: command === 'serve' && mode !== 'p16-local'
+        ? readLocalHttpsConfig()
+        : undefined,
       proxy: {
         '/health': {
           target: proxyTarget,
@@ -174,6 +182,13 @@ export default defineConfig(({ command, mode }) => {
           changeOrigin: true,
           secure: false,
         },
+        ...(localAuthProxyTarget ? {
+          '/__local-auth': {
+            target: localAuthProxyTarget,
+            changeOrigin: true,
+            secure: false,
+          },
+        } : {}),
         '/ws': {
           target: wsTarget,
           ws: true,

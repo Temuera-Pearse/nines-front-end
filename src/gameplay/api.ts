@@ -1,14 +1,20 @@
 import type { NinesApiClient } from '../api/ninesApiClient'
-import type { GameplayState, WagerResult } from './types'
+import { invalidApiResponse } from '../api/apiError'
+import { parseGameplayState, type GameplayState, type WagerResult } from './types'
 
 export async function getGameplayState(
   client: NinesApiClient,
   raceRef: string | null,
+  expectedPlayerId: string,
   signal?: AbortSignal,
 ): Promise<GameplayState> {
   const query = raceRef ? `?raceRef=${encodeURIComponent(raceRef)}` : ''
-  const { data } = await client.request<GameplayState>(`/v1/gameplay${query}`, { signal })
-  return data
+  const { data, correlationId } = await client.request<unknown>(`/v1/gameplay${query}`, { signal })
+  try {
+    return parseGameplayState(data, expectedPlayerId)
+  } catch {
+    throw invalidApiResponse(correlationId)
+  }
 }
 
 export async function submitWager(client: NinesApiClient, input: {

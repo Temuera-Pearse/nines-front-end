@@ -43,6 +43,8 @@ Run this frontend with public viewer mode off, Auth0 and KYC enabled, and
 | --- | --- |
 | `VITE_PUBLIC_VIEWER_MODE` | Enables race-only viewing and prevents Auth0 and protected player requests. |
 | `VITE_AUTH_ENABLED` | Enables the existing Auth0 SPA integration. Requires public viewer mode to be off. |
+| `VITE_LOCAL_AUTH_ENABLED` | Development-only deterministic browser authentication. Production builds reject `true`. |
+| `VITE_LOCAL_AUTH_SESSION_URL` | Local-only signed test-session endpoint; the issuer signing key remains server-side. |
 | `VITE_KYC_UI_ENABLED` | Independently enables account KYC loading and fake-session actions. |
 | `VITE_AUTH0_DOMAIN` | Auth0 tenant domain. |
 | `VITE_AUTH0_CLIENT_ID` | Public Auth0 SPA client ID. |
@@ -98,6 +100,11 @@ remain cancelled and deduplicated without interrupting race playback.
 
 The fake KYC provider performs no real identity verification.
 
+For the complete local browser journey, run
+`./local-stack/scripts/browser-e2e.sh` from the workspace root. This explicit
+test profile uses the ephemeral local JWT/JWKS issuer; ordinary development and
+production builds continue to use the existing Auth0 provider.
+
 Pass and Fail controls exist only inside the development hosted-provider page,
 never in the normal account UI or a production build. Manual-review and expiry
 outcomes remain driven through backend test facilities or fixtures.
@@ -109,17 +116,20 @@ Frontend permissions are display controls only.
 Backend services remain responsible for authorization.
 
 The frontend never derives an operation permission from KYC status. UI gates
-read only the permission booleans returned by `/v1/me`, default unknown data to
-denied, and present currently deferred features as unavailable. The frontend
-does not submit deposits, withdrawals or wagers and does not present a player
-balance. Future backend operations must enforce eligibility independently.
+read only the permission booleans returned by `/v1/me` and default unknown data
+to denied. Authenticated wager and local withdrawal requests go through
+`nines-api`; the browser never calls Financial directly. Available, locked and
+total NINES values are runtime-validated Financial ledger projections returned
+through API, and unavailable responses never fabricate a balance. Backend
+services enforce eligibility independently.
 
 Authority remains split as follows:
 
 - Auth0 authenticates the human.
 - `nines-api` owns player identity, account state, KYC and eligibility.
 - `nines-front-end` presents API state and grants no authority.
-- `nines-financial` remains the future authority for money.
+- `nines-financial` is the authority for balances, wagers, settlements and
+  withdrawals.
 - `nines-back-end` remains the authority for races.
 
 ## Responsive account access

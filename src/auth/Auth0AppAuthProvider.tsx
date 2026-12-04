@@ -76,6 +76,7 @@ const AuthStateBridge: React.FC<React.PropsWithChildren> = ({ children }) => {
       isEnabled: true,
       isLoading,
       auth0SessionIsAuthenticated,
+      sessionIdentityKey: user?.sub ?? null,
       hasConfirmedPlayer,
       isPlayerVerificationLoading: false,
       authFlowError,
@@ -98,6 +99,7 @@ const AuthStateBridge: React.FC<React.PropsWithChildren> = ({ children }) => {
       login,
       logoutFromApp,
       signup,
+      user?.sub,
     ],
   )
 

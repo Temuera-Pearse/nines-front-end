@@ -5,6 +5,7 @@ coverage/
 .vite/
 .vitest/
 test-results/
+playwright-report/
 vitest-results.json
 *.lcov
 .env

@@ -11,6 +11,8 @@ export interface Auth0RuntimeConfig {
   ninesApiUrl: string
   cacheLocation: 'memory' | 'localstorage'
   isEnabled: boolean
+  localAuthEnabled: boolean
+  localAuthSessionUrl: string
 }
 
 assertPlayerIntegrationConfiguration()
@@ -22,4 +24,6 @@ export const AUTH0_CONFIG: Auth0RuntimeConfig = {
   ninesApiUrl: PLAYER_INTEGRATION_CONFIG.ninesApiUrl,
   cacheLocation: 'localstorage',
   isEnabled: FRONTEND_AUTH_ENABLED,
+  localAuthEnabled: PLAYER_INTEGRATION_CONFIG.localAuthEnabled,
+  localAuthSessionUrl: PLAYER_INTEGRATION_CONFIG.localAuthSessionUrl,
 }

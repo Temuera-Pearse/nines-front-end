@@ -11,6 +11,7 @@ describe('Auth0 and player integration boundary', () => {
   const app = read('src/App.tsx')
   const authProvider = read('src/auth/AppAuthProvider.tsx')
   const auth0Provider = read('src/auth/Auth0AppAuthProvider.tsx')
+  const localAuthProvider = read('src/auth/LocalAppAuthProvider.tsx')
   const authConfig = read('src/auth/config.ts')
   const playerProvider = read('src/player/PlayerAccountProvider.tsx')
   const client = read('src/api/ninesApiClient.ts')
@@ -37,6 +38,15 @@ describe('Auth0 and player integration boundary', () => {
     assert.doesNotMatch(auth0Provider, /\/auth\/me/)
     assert.doesNotMatch(auth0Provider, /roles\.includes/)
     assert.match(authProvider, /getAccessToken: \(\) => Promise<string \| null>/)
+  })
+
+  it('isolates deterministic local browser authentication from production and secrets', () => {
+    assert.match(playerIntegration, /VITE_LOCAL_AUTH_ENABLED cannot be enabled in production/)
+    assert.match(read('vite.config.ts'), /VITE_LOCAL_AUTH_ENABLED cannot be enabled in production builds/)
+    assert.match(localAuthProvider, /sessionStorage/)
+    assert.match(localAuthProvider, /authorization|accessToken/)
+    assert.doesNotMatch(localAuthProvider, /privateKey|fixture-secret|HMAC/)
+    assert.match(envExample, /^VITE_LOCAL_AUTH_ENABLED=false$/m)
   })
 
   it('fails clearly when authenticated runtime configuration is incomplete', () => {

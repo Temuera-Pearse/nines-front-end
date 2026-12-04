@@ -95,12 +95,14 @@ export const PlayerAccountProvider: React.FC<React.PropsWithChildren> = ({
     getAccessToken,
     isEnabled,
     isLoading: isAuthLoading,
+    sessionIdentityKey,
   } = useAppAuth()
   const mayLoadProtectedData =
     isEnabled &&
     !PUBLIC_VIEWER_MODE &&
     !isAuthLoading &&
-    auth0SessionIsAuthenticated
+    auth0SessionIsAuthenticated &&
+    sessionIdentityKey !== null
   const client = useMemo(
     () =>
       isEnabled
@@ -416,6 +418,10 @@ export const PlayerAccountProvider: React.FC<React.PropsWithChildren> = ({
   useEffect(() => {
     if (mayLoadProtectedData) {
       void refreshAll()
+      // The queued resets follow the refresh's loading update, so the previous
+      // subject's data is not retained while /v1/me resolves for this subject.
+      setPlayer(emptyResource())
+      setKyc(emptyResource())
       return () => {
         playerAbortRef.current?.abort()
         kycAbortRef.current?.abort()
@@ -458,7 +464,7 @@ export const PlayerAccountProvider: React.FC<React.PropsWithChildren> = ({
     setKycPopupError(null)
     idempotencyKeyRef.current = null
     return undefined
-  }, [mayLoadProtectedData, refreshAll])
+  }, [mayLoadProtectedData, refreshAll, sessionIdentityKey])
 
   const value = useMemo<PlayerAccountContextValue>(
     () => ({

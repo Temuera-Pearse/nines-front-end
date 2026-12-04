@@ -221,6 +221,44 @@
   line-height: 1.8;
 }
 
+.nines-withdrawal-form,
+.nines-withdrawal-review,
+.nines-withdrawal-history {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.nines-withdrawal-form label,
+.nines-withdrawal-history span,
+.nines-withdrawal-history small {
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.nines-withdrawal-form input {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+}
+
+.nines-withdrawal-history article {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.nines-withdrawal-history article > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .nines-account-skeleton {
   height: 90px;
   border-radius: 16px;

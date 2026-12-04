@@ -6,12 +6,16 @@ import { useKycProfile } from '../../kyc/hooks/useKycProfile'
 import { useStartKycSession } from '../../kyc/hooks/useStartKycSession'
 import { AccountStatusBadge } from './AccountStatusBadge'
 import { useCurrentPlayer } from '../hooks/useCurrentPlayer'
+import { usePlayerGameplay } from '../../gameplay/PlayerGameplayProvider'
+import { PlayerBalanceSummary } from '../../components/Gameplay/PlayerBalanceSummary'
+import { PlayerWithdrawalPanel } from '../../withdrawals/PlayerWithdrawalPanel'
 
 export const PlayerAccountPanel: React.FC = () => {
   const { login, logout } = useAppAuth()
   const player = useCurrentPlayer()
   const kyc = useKycProfile()
   const startKyc = useStartKycSession()
+  const gameplay = usePlayerGameplay()
 
   if (player.status === 'loading' || player.status === 'idle') {
     return (
@@ -77,6 +81,12 @@ export const PlayerAccountPanel: React.FC = () => {
         />
       </section>
 
+      <PlayerBalanceSummary balance={gameplay.state?.balance ?? null}
+        status={gameplay.status} error={gameplay.error}
+        onRetry={() => void gameplay.refresh()} />
+
+      <PlayerWithdrawalPanel />
+
       {kyc.isEnabled ? (
         <KycStatusCard
           profile={kyc.data}
@@ -120,15 +130,16 @@ export const PlayerAccountPanel: React.FC = () => {
               : 'unavailable'}
           </li>
           <li>
-            Practice features:{' '}
-            {currentPlayer.permissions.usePracticeBalance
-              ? 'eligible when the feature launches'
+            NINES wagering:{' '}
+            {currentPlayer.permissions.placeWager
+              ? 'available when betting is open'
               : 'unavailable'}
           </li>
         </ul>
         <p className="nines-unavailable-note">
-          Financial and wagering features are not available in this frontend.
-          API permissions are display guidance only.
+          Balances above are read from Financial's ledger through the authenticated
+          NINES API. API permissions remain display guidance; service boundaries
+          enforce every economic operation.
         </p>
       </section>
 
